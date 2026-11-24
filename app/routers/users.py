@@ -1,5 +1,3 @@
-from datetime import datetime, timezone
-
 from fastapi import APIRouter, Body, Depends, HTTPException, Response
 
 from app.auth.dependency import get_current_user_id
@@ -117,8 +115,9 @@ def _today_score(user_id: str, game: str) -> TodayGameScore | None:
     item = get_today_score_for_user(user_id, game)
     if item is None:
         return None
-    today_iso = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    puzzle_id = f"{game}_{today_iso}"
+    # Use the score's own puzzle id: the puzzle "day" rolls over at 8am UK time, so
+    # rebuilding it from the UTC date pointed at tomorrow's puzzle before 8am.
+    puzzle_id = item["puzzle_id"]
     if game == "numbers":
         return TodayGameScore(
             game=game,

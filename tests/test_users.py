@@ -104,3 +104,17 @@ def test_delete_account_removes_scores_and_challenges(client, auth_headers, seed
         assert challenges_table.get_item(Key={"challenge_id": challenge["challenge_id"]}).get("Item") is None
     names = {e["display_name"] for e in client.get(f"/v1/leaderboards/{puzzle_id}/global", headers=alex).json()["entries"]}
     assert names == {"Alex"}
+
+
+def test_profile_today_score_uses_the_puzzle_day_not_the_utc_date(client, auth_headers, seed_puzzle, monkeypatch):
+    """Before 8am UK time the puzzle day is still "yesterday"; the today-score link
+    must point at the puzzle actually played, not one built from the UTC date."""
+    from app.services import score_service
+
+    monkeypatch.setattr(score_service, "today_iso", lambda: "2026-03-14")
+    puzzle_id = seed_puzzle("boggle_2026-03-14", word="CATS", date="2026-03-14")
+    tom = auth_headers("Tom")
+    client.post("/v1/scores", json={"puzzle_id": puzzle_id, "words": ["cats"], "duration_seconds": 60}, headers=tom)
+
+    profile = client.get(f"/v1/users/{_user_id(client, tom)}/profile", headers=tom).json()
+    assert profile["today_boggle"]["puzzle_id"] == "boggle_2026-03-14"
