@@ -205,7 +205,10 @@ def test_streak_starts_at_one_on_first_play(client, auth_headers, seed_puzzle):
     client.post("/v1/scores", json={"puzzle_id": puzzle_id, "words": ["cats"], "duration_seconds": 60}, headers=tom)
 
     streak = client.get("/v1/users/me", headers=tom).json()["streaks"]["boggle"]
-    assert streak == {"current": 1, "longest": 1, "last_played_date": "2026-02-01"}
+    assert streak == {
+        "current": 1, "longest": 1, "last_played_date": "2026-02-01",
+        "freeze_available": False, "next_freeze_at": 10,
+    }
 
 
 def test_streak_increments_on_consecutive_days(client, auth_headers, seed_puzzle):
