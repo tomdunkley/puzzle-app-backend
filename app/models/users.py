@@ -7,6 +7,8 @@ class StreakInfo(BaseModel):
     current: int
     longest: int
     last_played_date: str | None = None
+    freeze_available: bool = False
+    next_freeze_at: int | None = None
 
 
 class UserProfile(BaseModel):

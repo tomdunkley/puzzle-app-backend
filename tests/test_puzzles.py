@@ -44,3 +44,22 @@ def test_today_puzzle_reflects_submitted_score(client, auth_headers, seed_puzzle
     body = response.json()
     assert body["already_played"] is True
     assert body["your_score"] == 1
+
+
+def test_today_puzzle_streak_includes_freeze_state(client, auth_headers):
+    """The app re-reads freeze state from here when reopening an already-played game."""
+    from app.db import users_table
+
+    headers = auth_headers("Tom")
+    user_id = client.get("/v1/users/me", headers=headers).json()["user_id"]
+    users_table.update_item(
+        Key={"user_id": user_id},
+        UpdateExpression="SET streaks = :s",
+        ExpressionAttributeValues={
+            ":s": {"boggle": {"current": 12, "longest": 12, "last_played_date": "2026-01-01",
+                              "freeze_available": True, "next_freeze_at": 22}}
+        },
+    )
+    streak = client.get("/v1/puzzles/today", params={"game": "boggle"}, headers=headers).json()["streak"]
+    assert streak["freeze_available"] is True
+    assert streak["next_freeze_at"] == 22
