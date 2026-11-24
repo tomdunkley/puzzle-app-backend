@@ -48,7 +48,8 @@ def _now_iso() -> str:
 
 def _format_result_summary(game: str, result: dict) -> str:
     if game == "boggle":
-        return f"{result.get('score', 0)} pts"
+        score = result.get("score", 0)
+        return "1 pt" if score == 1 else f"{score} pts"
     elif game == "numbers":
         distance = result.get("distance", 0)
         secs = result.get("duration_seconds", 0)
