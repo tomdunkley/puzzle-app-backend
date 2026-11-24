@@ -46,3 +46,4 @@ web_app/staticfiles/
 
 # Netlify CLI
 .netlify/
+scripts/local_server_control.json
