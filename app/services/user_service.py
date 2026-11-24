@@ -477,6 +477,9 @@ def delete_account(user_id: str) -> None:
             ExpressionAttributeValues={":uid": user_id},
         ):
             challenges_table.delete_item(Key={"challenge_id": item["challenge_id"]})
+            if item.get("status") == "open":
+                from app.services.challenge_service import _release_open_lock
+                _release_open_lock(item)
 
     # Single-row tables keyed by user_id
     achievements_table.delete_item(Key={"user_id": user_id})

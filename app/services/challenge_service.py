@@ -59,8 +59,35 @@ def _format_result_summary(game: str, result: dict) -> str:
         return f"{m}m {s}s" if m > 0 else f"{s}s"
 
 
+def _open_lock_key(pair_key: str, game: str) -> str:
+    """Key of the item that marks "this pair has an open challenge in this game".
+
+    Lives in the challenges table but carries none of the GSI attributes, so it never
+    shows up in byPair/byChallenger/byChallengee queries, and has no status, so scans
+    for completed challenges skip it. It's what makes creation race-free: two people
+    starting the same challenge at the same moment can't both take it.
+    """
+    return f"lock#{pair_key}#{game}"
+
+
+def _release_open_lock(challenge: dict) -> None:
+    try:
+        challenges_table.delete_item(
+            Key={"challenge_id": _open_lock_key(challenge["pair_key"], challenge["game"])},
+            ConditionExpression="lock_for = :cid",
+            ExpressionAttributeValues={":cid": challenge["challenge_id"]},
+        )
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] != "ConditionalCheckFailedException":
+            raise
+
+
 def create_challenge(challenger_id: str, friend_id: str, game: str, seed: str, puzzle_data: dict) -> dict:
-    """Create a new challenge. Raises ChallengeAlreadyExistsError if an open challenge exists."""
+    """Create a new challenge and notify the friend straight away.
+
+    Raises ChallengeAlreadyExistsError if this pair already has an open challenge in
+    this game -- including one the friend created a moment ago.
+    """
     pair_key = _make_pair_key(challenger_id, friend_id)
 
     existing = challenges_table.query(
@@ -77,6 +104,24 @@ def create_challenge(challenger_id: str, friend_id: str, game: str, seed: str, p
     expires_at = now + timedelta(days=7)
     challenge_id = f"ch_{uuid.uuid4().hex[:12]}"
 
+    # The query above is only a fast path (and covers challenges created before the
+    # lock existed); this conditional write is what actually stops two at once. A lock
+    # past its expiry is stale (TTL deletion can lag) and may be taken over.
+    try:
+        challenges_table.put_item(
+            Item={
+                "challenge_id": _open_lock_key(pair_key, game),
+                "lock_for": challenge_id,
+                "expires_at_epoch": int(expires_at.timestamp()),
+            },
+            ConditionExpression="attribute_not_exists(challenge_id) OR expires_at_epoch < :now",
+            ExpressionAttributeValues={":now": int(now.timestamp())},
+        )
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            raise ChallengeAlreadyExistsError(f"Open {game} challenge already exists for this pair")
+        raise
+
     item = {
         "challenge_id": challenge_id,
         "pair_key": pair_key,
@@ -89,8 +134,25 @@ def create_challenge(challenger_id: str, friend_id: str, game: str, seed: str, p
         "seed": seed,
         "puzzle_data": puzzle_data,
     }
-    challenges_table.put_item(Item=item)
+    try:
+        challenges_table.put_item(Item=item)
+    except Exception:
+        _release_open_lock(item)
+        raise
+
+    challenger = get_user(challenger_id)
+    name = challenger.get("display_name", "A friend") if challenger else "A friend"
+    send_push(
+        friend_id,
+        "New challenge",
+        f"{name} has created a {_game_display(game)} challenge, time to respond!",
+        data={"navigate_to": "challenges", "game": game},
+    )
     return item
+
+
+def _game_display(game: str) -> str:
+    return {"boggle": "Words", "numbers": "Numbers", "routes": "Routes"}.get(game, "puzzle")
 
 
 def get_challenge(challenge_id: str) -> dict | None:
@@ -221,6 +283,7 @@ def submit_challenge_play(
                 ExpressionAttributeValues={":completed": "completed", ":open": "open"},
             )
             completed_by_this_request = True
+            _release_open_lock(challenge)
         except ClientError as exc:
             if exc.response["Error"]["Code"] != "ConditionalCheckFailedException":
                 raise
@@ -238,24 +301,16 @@ def submit_challenge_play(
             logger.exception("failed to update challenge record for %s", challenge_id)
     new_status = "completed" if both_played else "open"
 
-    # Determine the other player's id and the submitting player's display name for notifications
-    other_id = challengee_id if user_id == challenger_id else challenger_id
-    me = get_user(user_id)
-    my_name = me.get("display_name", "Your opponent") if me else "Your opponent"
-
-    game_display = {"boggle": "Words", "numbers": "Numbers", "routes": "Routes"}.get(game, "puzzle")
-    if not both_played:
-        send_push(
-            other_id,
-            "New challenge",
-            f"{my_name} has created a {game_display} challenge, time to respond!",
-            data={"navigate_to": "challenges", "game": game},
-        )
-    else:
+    # The "new challenge" notification went out when the challenge was created. The
+    # only one left is "complete", sent once, by whichever submission finished it.
+    if completed_by_this_request:
+        other_id = challengee_id if user_id == challenger_id else challenger_id
+        me = get_user(user_id)
+        my_name = me.get("display_name", "Your opponent") if me else "Your opponent"
         send_push(
             other_id,
             "Challenge complete",
-            f"See how you did against {my_name} in {game_display}.",
+            f"See how you did against {my_name} in {_game_display(game)}.",
             data={"navigate_to": "challenges", "game": game},
         )
 

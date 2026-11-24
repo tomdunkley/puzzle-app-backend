@@ -81,3 +81,61 @@ def test_challenge_result_reports_the_servers_outcome(players):
     challenge_id = _play_routes(tom, alex, 30, 60)
     assert challenge_service.get_challenge_result(challenge_id, tom, tom)["outcome"] == "win"
     assert challenge_service.get_challenge_result(challenge_id, alex, tom)["outcome"] == "loss"
+
+
+@pytest.fixture
+def pushes(monkeypatch):
+    sent = []
+    monkeypatch.setattr(
+        challenge_service, "send_push",
+        lambda user_id, title, body, data=None: sent.append((user_id, title)),
+    )
+    return sent
+
+
+def test_friend_is_notified_when_the_challenge_is_created(players, pushes):
+    tom, alex = players
+    c = challenge_service.create_challenge(tom, alex, "routes", "S1", {"grid_size": 5})
+    assert pushes == [(alex, "New challenge")]
+
+    challenge_service.submit_challenge_play(c["challenge_id"], tom, 30)
+    assert pushes == [(alex, "New challenge")]  # nothing more until it's finished
+
+    challenge_service.submit_challenge_play(c["challenge_id"], alex, 40)
+    assert pushes == [(alex, "New challenge"), (tom, "Challenge complete")]
+
+
+def test_only_one_challenge_per_pair_and_game_even_when_both_start_at_once(players, monkeypatch):
+    """Simulate both players' "new challenge" requests passing the open-challenge
+    check at the same moment: the second must still be refused."""
+    tom, alex = players
+    challenge_service.create_challenge(tom, alex, "routes", "S1", {"grid_size": 5})
+
+    real_query = challenge_service.challenges_table.query
+    monkeypatch.setattr(challenge_service.challenges_table, "query", lambda **kw: {"Items": []})
+    with pytest.raises(challenge_service.ChallengeAlreadyExistsError):
+        challenge_service.create_challenge(alex, tom, "routes", "S2", {"grid_size": 5})
+    monkeypatch.setattr(challenge_service.challenges_table, "query", real_query)
+
+    open_routes = [c for c in challenge_service.get_challenges_for_pair(tom, alex)
+                   if c["game"] == "routes" and c["status"] == "open"]
+    assert len(open_routes) == 1
+    # A different game is unaffected
+    challenge_service.create_challenge(alex, tom, "numbers", "S3", {"numbers": [1], "target": 1})
+
+
+def test_a_new_challenge_can_start_once_the_last_one_finishes(players):
+    tom, alex = players
+    _play_routes(tom, alex, 30, 60)
+    challenge_service.create_challenge(alex, tom, "routes", "S9", {"grid_size": 5})
+
+
+def test_an_expired_open_challenge_lock_does_not_block_a_new_one(players):
+    from app.db import challenges_table
+
+    tom, alex = players
+    challenges_table.put_item(Item={
+        "challenge_id": challenge_service._open_lock_key(challenge_service._make_pair_key(tom, alex), "routes"),
+        "lock_for": "ch_gone", "expires_at_epoch": 1,
+    })
+    challenge_service.create_challenge(tom, alex, "routes", "S1", {"grid_size": 5})
