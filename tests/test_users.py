@@ -78,3 +78,29 @@ def test_update_streak_for_play_is_idempotent_per_date(client, auth_headers):
     update_streak_for_play(tom_id, "boggle", "2026-02-01")
     streak = update_streak_for_play(tom_id, "boggle", "2026-02-01")
     assert streak["current"] == 1
+
+
+def test_delete_account_removes_scores_and_challenges(client, auth_headers, seed_puzzle):
+    from app.db import challenges_table, scores_table
+    from app.services import challenge_service
+
+    puzzle_id = seed_puzzle("boggle_2026-05-01", word="CATS")
+    tom = auth_headers("Tom")
+    alex = auth_headers("Alex")
+    tom_id = _user_id(client, tom)
+    alex_id = _user_id(client, alex)
+    for headers in (tom, alex):
+        client.post(
+            "/v1/scores", json={"puzzle_id": puzzle_id, "words": ["cats"], "duration_seconds": 60}, headers=headers
+        )
+    sent = challenge_service.create_challenge(tom_id, alex_id, "numbers", "seed-1", {"numbers": [1], "target": 1})
+    received = challenge_service.create_challenge(alex_id, tom_id, "boggle", "seed-2", {"board": ["A"] * 25})
+
+    assert client.delete("/v1/users/me", headers=tom).status_code == 204
+
+    assert scores_table.get_item(Key={"puzzle_id": puzzle_id, "user_id": tom_id}).get("Item") is None
+    assert scores_table.get_item(Key={"puzzle_id": puzzle_id, "user_id": alex_id}).get("Item") is not None
+    for challenge in (sent, received):
+        assert challenges_table.get_item(Key={"challenge_id": challenge["challenge_id"]}).get("Item") is None
+    names = {e["display_name"] for e in client.get(f"/v1/leaderboards/{puzzle_id}/global", headers=alex).json()["entries"]}
+    assert names == {"Alex"}

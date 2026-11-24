@@ -155,6 +155,33 @@ def dynamodb_tables():
             KeySchema=[{"AttributeName": "user_id", "KeyType": "HASH"}],
             BillingMode="PAY_PER_REQUEST",
         )
+        client.create_table(
+            TableName=settings.challenges_table,
+            AttributeDefinitions=[
+                {"AttributeName": "challenge_id", "AttributeType": "S"},
+                {"AttributeName": "pair_key", "AttributeType": "S"},
+                {"AttributeName": "challenger_id", "AttributeType": "S"},
+                {"AttributeName": "challengee_id", "AttributeType": "S"},
+                {"AttributeName": "created_at", "AttributeType": "S"},
+            ],
+            KeySchema=[{"AttributeName": "challenge_id", "KeyType": "HASH"}],
+            GlobalSecondaryIndexes=[
+                {
+                    "IndexName": name,
+                    "KeySchema": [
+                        {"AttributeName": attr, "KeyType": "HASH"},
+                        {"AttributeName": "created_at", "KeyType": "RANGE"},
+                    ],
+                    "Projection": {"ProjectionType": "ALL"},
+                }
+                for name, attr in (
+                    ("byPair", "pair_key"),
+                    ("byChallenger", "challenger_id"),
+                    ("byChallengee", "challengee_id"),
+                )
+            ],
+            BillingMode="PAY_PER_REQUEST",
+        )
         yield
 
 

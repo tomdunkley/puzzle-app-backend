@@ -5,10 +5,12 @@ from datetime import datetime, timedelta, timezone
 from app.config import settings
 from app.db import (
     achievements_table,
+    challenges_table,
     friend_requests_table,
     friendships_table,
     identities_table,
     password_reset_codes_table,
+    scores_table,
     users_table,
     verification_codes_table,
 )
@@ -400,6 +402,17 @@ def update_streak_for_play(user_id: str, game: str, played_date: str) -> dict:
     return {**streak, "freeze_applied": freeze_applied}
 
 
+def _query_all(table, **kwargs) -> list[dict]:
+    """Runs a DynamoDB query to completion, following LastEvaluatedKey pagination."""
+    items: list[dict] = []
+    while True:
+        response = table.query(**kwargs)
+        items.extend(response.get("Items", []))
+        if "LastEvaluatedKey" not in response:
+            return items
+        kwargs["ExclusiveStartKey"] = response["LastEvaluatedKey"]
+
+
 def delete_account(user_id: str) -> None:
     """Permanently deletes a user and all associated data across every table."""
     # Identities (password / google) — query via byUserId GSI
@@ -440,6 +453,27 @@ def delete_account(user_id: str) -> None:
         friend_requests_table.delete_item(
             Key={"to_user_id": item["to_user_id"], "from_user_id": user_id}
         )
+
+    # Every score they submitted (daily and unlimited) -- otherwise they linger on
+    # global leaderboards as "Unknown" after the account is gone.
+    for item in _query_all(
+        scores_table,
+        IndexName="byUserId",
+        KeyConditionExpression="user_id = :uid",
+        ExpressionAttributeValues={":uid": user_id},
+    ):
+        scores_table.delete_item(Key={"puzzle_id": item["puzzle_id"], "user_id": user_id})
+
+    # Challenges they sent or received. These are shared with the other player, but
+    # they hold the deleted user's id and results, so they go too.
+    for index, attr in (("byChallenger", "challenger_id"), ("byChallengee", "challengee_id")):
+        for item in _query_all(
+            challenges_table,
+            IndexName=index,
+            KeyConditionExpression=f"{attr} = :uid",
+            ExpressionAttributeValues={":uid": user_id},
+        ):
+            challenges_table.delete_item(Key={"challenge_id": item["challenge_id"]})
 
     # Single-row tables keyed by user_id
     achievements_table.delete_item(Key={"user_id": user_id})
