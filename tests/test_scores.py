@@ -384,7 +384,8 @@ def test_global_leaderboard_caps_at_top_ten(client, auth_headers, seed_puzzle):
 
     entries = client.get(f"/v1/leaderboards/{puzzle_id}/global", headers=headers[0]).json()["entries"]
     assert len(entries) == 10
-    assert [e["rank"] for e in entries] == list(range(1, 11))
+    # Everyone scored the same, so they all share first place.
+    assert all(e["rank"] == 1 and e["is_tied"] for e in entries)
 
 
 def test_global_leaderboard_excludes_guests(client, auth_headers, seed_puzzle):
