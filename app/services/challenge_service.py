@@ -171,6 +171,7 @@ def _update_challenge_record(
     challenge id, on both friendship items.
 
     Win streak (ch_<game>_ws): +1 on a win, back to 0 on a loss, unchanged on a draw.
+    Best win streak (ch_<game>_wsb): the highest the win streak has ever been.
     """
     challenger_outcome = challenge_outcome(game, challenger_result, challengee_result)
     challengee_outcome = {"win": "loss", "loss": "win", "draw": "draw"}[challenger_outcome]
@@ -187,11 +188,35 @@ def _update_challenge_record(
             values[":zero"] = 0
         else:
             update = f"ADD ch_{game}_d :one SET {last_id_attr} = :cid"
-        friendships_table.update_item(
+        response = friendships_table.update_item(
             Key={"user_id": user_id, "friend_id": friend_id},
             UpdateExpression=update,
             ExpressionAttributeValues=values,
+            ReturnValues="UPDATED_NEW",
         )
+        if result == "win":
+            _raise_best_win_streak(user_id, friend_id, game, int(response["Attributes"][f"ch_{game}_ws"]))
+
+
+def _raise_best_win_streak(user_id: str, friend_id: str, game: str, streak: int) -> None:
+    """Sets the best win streak to `streak` if that beats it (atomic, never lowers it)."""
+    best = f"ch_{game}_wsb"
+    try:
+        friendships_table.update_item(
+            Key={"user_id": user_id, "friend_id": friend_id},
+            UpdateExpression=f"SET {best} = :s",
+            ConditionExpression=f"attribute_not_exists({best}) OR {best} < :s",
+            ExpressionAttributeValues={":s": streak},
+        )
+    except ClientError as exc:
+        if exc.response["Error"]["Code"] != "ConditionalCheckFailedException":
+            raise
+
+
+def _win_streaks(user_id: str, friend_id: str, game: str) -> tuple[int, int]:
+    """(current, best) win streak of user_id against friend_id in game."""
+    item = friendships_table.get_item(Key={"user_id": user_id, "friend_id": friend_id}).get("Item") or {}
+    return int(item.get(f"ch_{game}_ws", 0)), int(item.get(f"ch_{game}_wsb", 0))
 
 
 def get_challenges_for_pair(user_id: str, friend_id: str) -> list[dict]:
@@ -334,6 +359,7 @@ def get_friend_challenge_summary(user_id: str, friend_id: str) -> list[dict]:
         losses = int(friendship_item.get(f"ch_{game}_l", 0))
         draws = int(friendship_item.get(f"ch_{game}_d", 0))
         win_streak = int(friendship_item.get(f"ch_{game}_ws", 0))
+        best_win_streak = int(friendship_item.get(f"ch_{game}_wsb", 0))
 
         active_status = None
         if active is not None:
@@ -370,6 +396,7 @@ def get_friend_challenge_summary(user_id: str, friend_id: str) -> list[dict]:
             "record_losses": losses,
             "record_draws": draws,
             "record_win_streak": win_streak,
+            "record_best_win_streak": best_win_streak,
             "last_challenge_id": last_completed["challenge_id"] if last_completed else None,
             "last_result": last_result,
             "expires_at_epoch": active.get("expires_at_epoch") if active else None,
@@ -462,6 +489,7 @@ def get_challenge_result(challenge_id: str, target_user_id: str, requesting_user
     )
     if other_result is not None:
         detail["outcome"] = challenge_outcome(game, result, other_result)
+        detail["win_streak"], detail["best_win_streak"] = _win_streaks(target_user_id, other_id, game)
 
     if game == "boggle":
         detail.update({
@@ -513,7 +541,7 @@ def backfill_challenge_records() -> dict:
 
     # Replay in the order challenges finished (the later of the two submissions), so
     # win streaks come out as they would have live. Accumulate per (user, friend, game)
-    # as [wins, losses, draws, win_streak].
+    # as [wins, losses, draws, win_streak, best_win_streak].
     def _completed_at(c: dict) -> str:
         return max(c["challenger_result"].get("submitted_at", ""), c["challengee_result"].get("submitted_at", ""))
 
@@ -527,11 +555,12 @@ def backfill_challenge_records() -> dict:
             (chid, cgid, c["challenger_result"], c["challengee_result"]),
             (cgid, chid, c["challengee_result"], c["challenger_result"]),
         ]:
-            rec = records.setdefault((user_id, friend_id, game), [0, 0, 0, 0])
+            rec = records.setdefault((user_id, friend_id, game), [0, 0, 0, 0, 0])
             result = challenge_outcome(game, mine, theirs)
             if result == "win":
                 rec[0] += 1
                 rec[3] += 1
+                rec[4] = max(rec[4], rec[3])
             elif result == "loss":
                 rec[1] += 1
                 rec[3] = 0
@@ -548,11 +577,13 @@ def backfill_challenge_records() -> dict:
     for (user_id, friend_id), games in friendship_updates.items():
         set_parts = []
         values: dict = {}
-        for game, (w, l, d, ws) in games.items():
+        for game, (w, l, d, ws, wsb) in games.items():
             set_parts += [
                 f"ch_{game}_w = :w_{game}", f"ch_{game}_l = :l_{game}",
                 f"ch_{game}_d = :d_{game}", f"ch_{game}_ws = :ws_{game}",
+                f"ch_{game}_wsb = :wsb_{game}",
             ]
+            values[f":wsb_{game}"] = wsb
             values[f":w_{game}"] = w
             values[f":l_{game}"] = l
             values[f":d_{game}"] = d

@@ -28,6 +28,11 @@ def _record(me, friend, game="routes"):
     return g["record_wins"], g["record_draws"], g["record_losses"], g["record_win_streak"]
 
 
+def _best(me, friend, game="routes"):
+    summary = {g["game"]: g for g in challenge_service.get_friend_challenge_summary(me, friend)}
+    return summary[game]["record_best_win_streak"]
+
+
 def test_win_streak_grows_with_wins_and_resets_on_a_loss(players):
     tom, alex = players
     _play_routes(tom, alex, 30, 60)
@@ -139,3 +144,38 @@ def test_an_expired_open_challenge_lock_does_not_block_a_new_one(players):
         "lock_for": "ch_gone", "expires_at_epoch": 1,
     })
     challenge_service.create_challenge(tom, alex, "routes", "S1", {"grid_size": 5})
+
+
+def test_best_win_streak_is_kept_after_the_streak_resets(players):
+    tom, alex = players
+    for _ in range(3):
+        _play_routes(tom, alex, 30, 60)
+    _play_routes(tom, alex, 90, 60)   # loss resets current
+    _play_routes(tom, alex, 30, 60)
+    assert _record(tom, alex)[3] == 1
+    assert _best(tom, alex) == 3
+    assert _best(alex, tom) == 1
+
+
+def test_backfill_rebuilds_best_win_streak(players):
+    from app.db import friendships_table
+
+    tom, alex = players
+    for _ in range(2):
+        _play_routes(tom, alex, 30, 60)
+    _play_routes(tom, alex, 90, 60)
+    for me, friend in ((tom, alex), (alex, tom)):
+        friendships_table.delete_item(Key={"user_id": me, "friend_id": friend})
+    challenge_service.backfill_challenge_records()
+    assert _best(tom, alex) == 2
+    assert _record(tom, alex)[3] == 0
+
+
+def test_challenge_result_includes_win_streaks(players):
+    tom, alex = players
+    _play_routes(tom, alex, 30, 60)
+    challenge_id = _play_routes(tom, alex, 30, 60)
+    mine = challenge_service.get_challenge_result(challenge_id, tom, tom)
+    assert (mine["win_streak"], mine["best_win_streak"]) == (2, 2)
+    theirs = challenge_service.get_challenge_result(challenge_id, alex, tom)
+    assert (theirs["win_streak"], theirs["best_win_streak"]) == (0, 0)

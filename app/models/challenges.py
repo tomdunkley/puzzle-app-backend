@@ -31,6 +31,7 @@ class ChallengeSummaryGame(BaseModel):
     record_losses: int = 0
     record_draws: int = 0
     record_win_streak: int = 0  # consecutive wins against this friend; draws don't break it
+    record_best_win_streak: int = 0  # highest record_win_streak has ever been
     last_challenge_id: str | None = None
     last_result: LastChallengeResult | None = None
     expires_at_epoch: int | None = None

@@ -92,3 +92,6 @@ class ScoreDetail(BaseModel):
     # Challenges only, once both have played: "win" | "loss" | "draw" for this user.
     # Computed server-side so the app never has its own (possibly different) tie rules.
     outcome: str | None = None
+    # Challenges only: this user's current/best win streak against the opponent in this game.
+    win_streak: int | None = None
+    best_win_streak: int | None = None
