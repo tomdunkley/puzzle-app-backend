@@ -373,15 +373,18 @@ def update_streak_for_play(user_id: str, game: str, played_date: str) -> dict:
     if streak["last_played_date"] == _yesterday(played_date):
         streak["current"] += 1
     elif freeze_available_before and streak["last_played_date"] == _n_days_before(played_date, 2):
-        # Missed exactly one day; apply the freeze to bridge the gap
-        streak["current"] += 2
+        # Missed exactly one day: the freeze keeps the streak alive, but the missed
+        # day itself doesn't count towards it -- only today's play does.
+        streak["current"] += 1
         streak["freeze_available"] = False
         streak["freeze_applied_date"] = _yesterday(played_date)
         freeze_applied = True
         # Next freeze is earned 10 plays from where the streak now stands
         streak["next_freeze_at"] = streak["current"] + 10
     else:
+        # Streak broken: start again, and any unused freeze is lost with it.
         streak["current"] = 1
+        streak["freeze_available"] = False
         streak["next_freeze_at"] = 10
 
     streak["longest"] = max(streak["longest"], streak["current"])

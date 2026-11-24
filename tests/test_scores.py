@@ -455,3 +455,42 @@ def test_score_detail_missing_score_404s(client, auth_headers, seed_puzzle):
 
     response = client.get(f"/v1/scores/{puzzle_id}/{tom_id}", headers=tom)
     assert response.status_code == 404
+
+
+def _play_days(client, headers, seed_puzzle, days):
+    """Plays the boggle puzzle on each given day of Feb 2026; returns the last result."""
+    result = None
+    for day in days:
+        date = f"2026-02-{day:02d}"
+        puzzle_id = seed_puzzle(f"boggle_{date}", word="CATS", date=date)
+        result = client.post(
+            "/v1/scores", json={"puzzle_id": puzzle_id, "words": ["cats"], "duration_seconds": 60}, headers=headers
+        ).json()
+    return result
+
+
+def test_streak_freeze_is_earned_at_ten_days(client, auth_headers, seed_puzzle):
+    result = _play_days(client, auth_headers("Tom"), seed_puzzle, range(1, 11))
+    assert result["current_streak"] == 10
+    assert result["streak_freeze_available"] is True
+    assert result["plays_until_freeze"] is None
+
+
+def test_streak_freeze_covers_one_missed_day_without_counting_it(client, auth_headers, seed_puzzle):
+    tom = auth_headers("Tom")
+    _play_days(client, tom, seed_puzzle, range(1, 11))
+    result = _play_days(client, tom, seed_puzzle, [12])  # missed the 11th
+    assert result["streak_freeze_applied"] is True
+    assert result["current_streak"] == 11
+    assert result["streak_freeze_available"] is False
+    assert result["plays_until_freeze"] == 10
+
+
+def test_streak_freeze_is_lost_when_the_streak_breaks(client, auth_headers, seed_puzzle):
+    tom = auth_headers("Tom")
+    _play_days(client, tom, seed_puzzle, range(1, 11))
+    result = _play_days(client, tom, seed_puzzle, [13])  # missed the 11th and 12th
+    assert result["streak_freeze_applied"] is False
+    assert result["current_streak"] == 1
+    assert result["streak_freeze_available"] is False
+    assert result["plays_until_freeze"] == 9
