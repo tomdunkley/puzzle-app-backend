@@ -494,3 +494,21 @@ def test_streak_freeze_is_lost_when_the_streak_breaks(client, auth_headers, seed
     assert result["current_streak"] == 1
     assert result["streak_freeze_available"] is False
     assert result["plays_until_freeze"] == 9
+
+
+def test_zero_score_is_never_a_new_daily_best(client, auth_headers, seed_puzzle):
+    puzzle_id = seed_puzzle("boggle_2026-02-01", word="CATS", date="2026-02-01")
+    result = client.post(
+        "/v1/scores", json={"puzzle_id": puzzle_id, "words": [], "duration_seconds": 60}, headers=auth_headers("Tom")
+    ).json()
+    assert result["score"] == 0
+    assert result["is_new_daily_best"] is False
+
+
+def test_first_non_zero_score_is_a_new_daily_best(client, auth_headers, seed_puzzle):
+    puzzle_id = seed_puzzle("boggle_2026-02-01", word="CATS", date="2026-02-01")
+    result = client.post(
+        "/v1/scores", json={"puzzle_id": puzzle_id, "words": ["cats"], "duration_seconds": 60},
+        headers=auth_headers("Tom"),
+    ).json()
+    assert result["is_new_daily_best"] is True

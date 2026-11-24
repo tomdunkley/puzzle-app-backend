@@ -114,6 +114,8 @@ def submit_score(
     other_daily = [s for s in get_daily_scores_for_user(user_id, game) if s["puzzle_id"] != puzzle_id]
     best_other = max(other_daily, key=_ranking_key) if other_daily else None
     is_new_daily_best = best_other is None or _ranking_key(item) > _ranking_key(best_other)
+    if item.get("game") == "boggle" and not item.get("score"):
+        is_new_daily_best = False  # a score of 0 is never worth celebrating as a "best"
 
     scores_table.put_item(Item=item)
     if not is_guest:
