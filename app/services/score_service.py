@@ -6,6 +6,7 @@ from app.db import scores_table
 from app.services.boggle import score_words
 from app.services.numbers_game import validate_numbers_attempt
 from app.services.puzzle_service import get_puzzle, today_iso
+from app.services.ranking import ranking_key
 from app.services.user_service import get_user, update_streak_for_play
 
 logger = logging.getLogger(__name__)
@@ -24,20 +25,8 @@ class ScoreNotFoundError(Exception):
 
 
 def _ranking_key(item: dict) -> tuple[int, int]:
-    """Higher is always better, so every caller can sort(reverse=True) regardless of
-    game. Boggle ties on score are broken by word count. Numbers ranks by closeness
-    to the target (so distance is negated -- 0 away is the best possible) and ties
-    on an exact match are broken by who took less time. Routes ranks by fastest time
-    (negated so lower duration = higher ranking key).
-    """
-    if item.get("game") == "numbers":
-        distance = item.get("distance", 10**9)
-        duration = item.get("duration_seconds", 10**9)
-        return (-distance, -duration)
-    if item.get("game") == "routes":
-        duration = item.get("duration_seconds", 10**9)
-        return (-duration, 0)
-    return (item.get("score", 0), len(item.get("valid_words", [])))
+    """Higher is better; see app.services.ranking for the rules (shared with challenges)."""
+    return ranking_key(item.get("game"), item)
 
 
 def submit_score(

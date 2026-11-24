@@ -89,3 +89,6 @@ class ScoreDetail(BaseModel):
     opponent_avatar_id: str | None = None
     opponent_avatar_color_id: str | None = None
     opponent_avatar_icon_color: str | None = None
+    # Challenges only, once both have played: "win" | "loss" | "draw" for this user.
+    # Computed server-side so the app never has its own (possibly different) tie rules.
+    outcome: str | None = None

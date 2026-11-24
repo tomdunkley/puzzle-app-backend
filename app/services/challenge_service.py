@@ -8,6 +8,8 @@ from app.db import challenges_table, friendships_table
 from app.services.boggle import score_words
 from app.services.numbers_game import validate_numbers_attempt
 from app.services.push_service import send_push
+from app.services.ranking import outcome as challenge_outcome
+from app.services.ranking import ranking_key
 from app.services.user_service import get_user
 
 logger = logging.getLogger(__name__)
@@ -59,15 +61,8 @@ def _format_result_summary(game: str, result: dict) -> str:
 
 
 def _challenge_ranking_key(game: str, result: dict) -> tuple:
-    if game == "numbers":
-        distance = result.get("distance", 10**9)
-        duration = result.get("duration_seconds", 10**9)
-        # Time only breaks ties when both got exact (distance == 0); same non-zero distance = draw
-        return (0, -duration) if distance == 0 else (-distance, 0)
-    if game == "routes":
-        duration = result.get("duration_seconds", 10**9)
-        return (-duration, 0)
-    return (result.get("score", 0), len(result.get("valid_words", [])))
+    """Same rules as the daily leaderboards -- see app.services.ranking."""
+    return ranking_key(game, result)
 
 
 def create_challenge(challenger_id: str, friend_id: str, game: str, seed: str, puzzle_data: dict) -> dict:
@@ -303,9 +298,7 @@ def get_friend_challenge_summary(user_id: str, friend_id: str) -> list[dict]:
             if cr is not None and cgr is not None:
                 my_r = cr if last_completed["challenger_id"] == user_id else cgr
                 their_r = cgr if last_completed["challenger_id"] == user_id else cr
-                my_key = _challenge_ranking_key(game, my_r)
-                their_key = _challenge_ranking_key(game, their_r)
-                outcome = "win" if my_key > their_key else ("loss" if my_key < their_key else "draw")
+                outcome = challenge_outcome(game, my_r, their_r)
                 last_result = {
                     "outcome": outcome,
                     "my_summary": _format_result_summary(game, my_r),
@@ -405,6 +398,13 @@ def get_challenge_result(challenge_id: str, target_user_id: str, requesting_user
         "opponent_avatar_color_id": other_user.get("avatar_color_id") if other_user else None,
         "opponent_avatar_icon_color": other_user.get("avatar_icon_color") if other_user else None,
     }
+    other_result = (
+        challenge.get("challengee_result")
+        if target_user_id == challenge["challenger_id"]
+        else challenge.get("challenger_result")
+    )
+    if other_result is not None:
+        detail["outcome"] = challenge_outcome(game, result, other_result)
 
     if game == "boggle":
         detail.update({
