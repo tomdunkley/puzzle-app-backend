@@ -32,6 +32,7 @@ class ScoreSubmissionResult(BaseModel):
     streak_freeze_applied: bool = False
     streak_freeze_available: bool = False
     plays_until_freeze: int | None = None  # null when a freeze is already available
+    solution: list[NumbersStep] | None = None  # numbers dailies: revealed once you've played
 
 
 class LeaderboardEntry(BaseModel):

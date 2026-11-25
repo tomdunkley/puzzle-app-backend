@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from app.db import scores_table
 from app.services.boggle import score_words
 from app.services.numbers_game import validate_numbers_attempt
-from app.services.puzzle_service import get_puzzle, today_iso
+from app.services.puzzle_service import get_puzzle, is_future_puzzle, today_iso
 from app.services.ranking import ranking_key
 from app.services.user_service import get_user, update_streak_for_play
 
@@ -43,7 +43,7 @@ def submit_score(
     claim is always evidence, never a trusted result.
     """
     puzzle = get_puzzle(puzzle_id)
-    if puzzle is None:
+    if puzzle is None or is_future_puzzle(puzzle):
         raise PuzzleNotFoundError(puzzle_id)
 
     game = puzzle["game"]

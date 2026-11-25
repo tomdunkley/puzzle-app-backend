@@ -138,6 +138,13 @@ def get_or_create_today_puzzle(game: str) -> dict:
     return puzzle
 
 
+def is_future_puzzle(puzzle: dict) -> bool:
+    """Daily puzzles for upcoming days are pre-created (see _precompute_future_puzzles)
+    but must not be visible or playable until their day starts."""
+    date_iso = puzzle.get("date")
+    return bool(date_iso) and date_iso > today_iso()
+
+
 def get_puzzle_all_words(puzzle_id: str) -> list[dict] | None:
     """Returns all valid words for a boggle puzzle, computing and caching on first call."""
     puzzle = get_puzzle(puzzle_id)

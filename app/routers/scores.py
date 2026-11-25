@@ -5,6 +5,7 @@ from app.models.scores import Leaderboard, ScoreDetail, ScoreSubmission, ScoreSu
 from app.services.achievement_service import check_and_award_on_score
 from app.services.friend_service import list_friends
 from app.services.numbers_game import InvalidNumbersAttemptError
+from app.services.puzzle_service import get_puzzle
 from app.services.score_service import (
     PuzzleNotFoundError,
     ScoreNotFoundError,
@@ -73,6 +74,9 @@ def post_score(submission: ScoreSubmission, user_id: str = Depends(get_verified_
         streak_freeze_applied=item.get("streak_freeze_applied", False),
         streak_freeze_available=item.get("streak_freeze_available", False),
         plays_until_freeze=item.get("plays_until_freeze"),
+        # The puzzle response no longer carries the numbers solution until you've played,
+        # so hand it over with the result.
+        solution=(get_puzzle(submission.puzzle_id) or {}).get("solution") if game == "numbers" else None,
     )
 
 
