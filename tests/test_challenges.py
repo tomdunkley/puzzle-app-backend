@@ -211,3 +211,13 @@ def test_target_that_is_a_starting_number_needs_no_steps(players):
     detail = challenge_service.get_challenge_result(challenge_id, tom, tom)
     assert detail["solution_value"] == 100
     assert detail["solution_steps"] == []
+
+
+def test_cannot_see_opponents_result_before_playing(players):
+    tom, alex = players
+    c = challenge_service.create_challenge(tom, alex, "routes", "S1", {"grid_size": 5})
+    challenge_service.submit_challenge_play(c["challenge_id"], tom, 30)
+    with pytest.raises(challenge_service.NotYetPlayedError):
+        challenge_service.get_challenge_result(c["challenge_id"], tom, alex)
+    # Tom can still look at his own result while waiting.
+    assert challenge_service.get_challenge_result(c["challenge_id"], tom, tom)["user_id"] == tom

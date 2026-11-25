@@ -91,4 +91,6 @@ def get_challenge_result(
         raise HTTPException(status_code=403, detail="Not a participant in this challenge")
     except challenge_service.PlayNotFoundError:
         raise HTTPException(status_code=404, detail="Player hasn't played this challenge yet")
+    except challenge_service.NotYetPlayedError:
+        raise HTTPException(status_code=403, detail="Play this challenge before viewing their result")
     return ScoreDetail(**detail)

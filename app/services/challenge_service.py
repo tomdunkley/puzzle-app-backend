@@ -34,6 +34,10 @@ class NotAParticipantError(Exception):
     pass
 
 
+class NotYetPlayedError(Exception):
+    """The requester tried to see their opponent's result before playing themselves."""
+
+
 class PlayNotFoundError(Exception):
     pass
 
@@ -458,6 +462,15 @@ def get_challenge_result(challenge_id: str, target_user_id: str, requesting_user
     )
     if result is None:
         raise PlayNotFoundError(target_user_id)
+    if target_user_id != requesting_user_id:
+        # No peeking at your opponent's words/answer before you've played yourself.
+        own = (
+            challenge.get("challenger_result")
+            if requesting_user_id == challenge["challenger_id"]
+            else challenge.get("challengee_result")
+        )
+        if own is None:
+            raise NotYetPlayedError(requesting_user_id)
 
     game = challenge["game"]
     puzzle_data = challenge["puzzle_data"]
