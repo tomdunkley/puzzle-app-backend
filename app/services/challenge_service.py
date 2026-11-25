@@ -502,9 +502,10 @@ def get_challenge_result(challenge_id: str, target_user_id: str, requesting_user
         nums = puzzle_data.get("numbers")
         tgt = puzzle_data.get("target")
         sol = None
+        sol_value = None
         if nums and tgt is not None:
-            from app.services.numbers_game import find_best_solution
-            sol = find_best_solution(nums, tgt)
+            from app.services.numbers_game import best_possible_solution
+            sol_value, sol = best_possible_solution(nums, tgt)
         detail.update({
             "numbers": nums,
             "target": tgt,
@@ -513,6 +514,7 @@ def get_challenge_result(challenge_id: str, target_user_id: str, requesting_user
             "duration_seconds": result.get("duration_seconds"),
             "steps": result.get("steps"),
             "solution_steps": sol,
+            "solution_value": sol_value,
         })
     elif game == "routes":
         detail.update({

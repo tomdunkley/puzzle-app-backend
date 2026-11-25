@@ -81,6 +81,9 @@ class ScoreDetail(BaseModel):
     duration_seconds: int | None = None
     steps: list[NumbersStep] | None = None
     solution_steps: list[NumbersStep] | None = None  # optimal solution for the numbers puzzle
+    # What solution_steps reach: the target, or the closest possible value if the target
+    # can't be made exactly (only older challenge rounds).
+    solution_value: int | None = None
     # challenge results only
     seed: str | None = None
     grid_size: int | None = None  # routes

@@ -104,6 +104,24 @@ def _human_score(steps: list[dict]) -> tuple:
     return (n, big_early, max_intermediate, round_score)
 
 
+def best_possible_solution(numbers: list[int], target: int) -> tuple[int, list[dict]]:
+    """(value, steps) for the "view solution" button: the target itself when it can be
+    made exactly, otherwise the closest value that can be (ties go to the lower one).
+    Every round generated now is solvable; this covers older challenge rounds that
+    weren't. Steps are empty when the value is one of the starting numbers.
+    """
+    numbers = [int(n) for n in numbers]
+    target = int(target)
+    if target in numbers:
+        return target, []
+    exact = find_best_solution(numbers, target)
+    if exact:
+        return target, exact
+    candidates = set(find_reachable(numbers)) | set(numbers)
+    closest = min(candidates, key=lambda v: (abs(v - target), v))
+    return closest, find_best_solution(numbers, closest)
+
+
 def find_best_solution(numbers: list[int], target: int) -> list[dict]:
     """Collects up to _SOLUTION_CAP solutions then returns the most human-like one.
     Re-uses the same memoized DFS as find_reachable but gathers all paths to the

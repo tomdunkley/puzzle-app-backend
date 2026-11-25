@@ -179,3 +179,35 @@ def test_challenge_result_includes_win_streaks(players):
     assert (mine["win_streak"], mine["best_win_streak"]) == (2, 2)
     theirs = challenge_service.get_challenge_result(challenge_id, alex, tom)
     assert (theirs["win_streak"], theirs["best_win_streak"]) == (0, 0)
+
+
+def _numbers_challenge(tom, alex, numbers, target):
+    c = challenge_service.create_challenge(tom, alex, "numbers", "N1", {"numbers": numbers, "target": target})
+    challenge_service.submit_challenge_play(c["challenge_id"], tom, 30, result_value=numbers[0], steps=[])
+    challenge_service.submit_challenge_play(c["challenge_id"], alex, 30, result_value=numbers[1], steps=[])
+    return c["challenge_id"]
+
+
+def test_numbers_challenge_result_has_a_solution_for_both_players(players):
+    tom, alex = players
+    challenge_id = _numbers_challenge(tom, alex, [100, 75, 6, 3, 2, 1], 513)
+    for user in (tom, alex):
+        detail = challenge_service.get_challenge_result(challenge_id, user, tom)
+        assert detail["solution_value"] == 513
+        assert detail["solution_steps"][-1]["result"] == 513
+
+
+def test_unsolvable_numbers_challenge_shows_the_closest_possible(players):
+    tom, alex = players
+    challenge_id = _numbers_challenge(tom, alex, [1, 1, 1, 1, 1, 1], 999)
+    detail = challenge_service.get_challenge_result(challenge_id, tom, tom)
+    assert detail["solution_value"] == 9  # (1+1+1) * (1+1+1)
+    assert detail["solution_steps"][-1]["result"] == 9
+
+
+def test_target_that_is_a_starting_number_needs_no_steps(players):
+    tom, alex = players
+    challenge_id = _numbers_challenge(tom, alex, [100, 75, 6, 3, 2, 1], 100)
+    detail = challenge_service.get_challenge_result(challenge_id, tom, tom)
+    assert detail["solution_value"] == 100
+    assert detail["solution_steps"] == []

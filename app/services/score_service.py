@@ -264,9 +264,10 @@ def get_score_detail(puzzle_id: str, user_id: str, requesting_user_id: str) -> d
         nums = puzzle["numbers"] if puzzle and not locked else None
         tgt = puzzle["target"] if puzzle and not locked else None
         sol = None
+        sol_value = None
         if nums and tgt is not None:
-            from app.services.numbers_game import find_best_solution
-            sol = find_best_solution(nums, tgt)
+            from app.services.numbers_game import best_possible_solution
+            sol_value, sol = best_possible_solution(nums, tgt)
         detail.update(
             {
                 "numbers": nums,
@@ -276,6 +277,7 @@ def get_score_detail(puzzle_id: str, user_id: str, requesting_user_id: str) -> d
                 "duration_seconds": item.get("duration_seconds"),
                 "steps": item.get("steps", []) if not locked else None,
                 "solution_steps": sol,
+                "solution_value": sol_value,
             }
         )
     elif game == "routes":
