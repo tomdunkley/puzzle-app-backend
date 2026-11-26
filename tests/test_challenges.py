@@ -28,6 +28,12 @@ def _record(me, friend, game="routes"):
     return g["record_wins"], g["record_draws"], g["record_losses"], g["record_win_streak"]
 
 
+def _wipe_records(table, me, friend):
+    """Clears the stored challenge counters but keeps the friendship itself."""
+    item = table.get_item(Key={"user_id": me, "friend_id": friend})["Item"]
+    table.put_item(Item={k: v for k, v in item.items() if not k.startswith("ch_")})
+
+
 def _best(me, friend, game="routes"):
     summary = {g["game"]: g for g in challenge_service.get_friend_challenge_summary(me, friend)}
     return summary[game]["record_best_win_streak"]
@@ -71,7 +77,7 @@ def test_backfill_rebuilds_win_streaks_in_completion_order(players):
     _play_routes(tom, alex, 45, 45)   # draw
     _play_routes(tom, alex, 30, 60)   # Tom win -> streak 2
     for me, friend in ((tom, alex), (alex, tom)):
-        friendships_table.delete_item(Key={"user_id": me, "friend_id": friend})
+        _wipe_records(friendships_table, me, friend)
 
     challenge_service.backfill_challenge_records()
 
@@ -165,7 +171,7 @@ def test_backfill_rebuilds_best_win_streak(players):
         _play_routes(tom, alex, 30, 60)
     _play_routes(tom, alex, 90, 60)
     for me, friend in ((tom, alex), (alex, tom)):
-        friendships_table.delete_item(Key={"user_id": me, "friend_id": friend})
+        _wipe_records(friendships_table, me, friend)
     challenge_service.backfill_challenge_records()
     assert _best(tom, alex) == 2
     assert _record(tom, alex)[3] == 0
@@ -231,3 +237,18 @@ def test_summary_says_who_started_the_open_challenge(players):
     # Tom backed out before playing: it's still his turn, but he wasn't "challenged".
     assert (mine["status"], mine["created_by_me"]) == ("open", True)
     assert (theirs["status"], theirs["created_by_me"]) == ("open", False)
+
+
+def test_backfill_does_not_re_friend_people_who_unfriended(players):
+    from app.db import friendships_table
+
+    tom, alex = players
+    _play_routes(tom, alex, 30, 60)
+    for me, friend in ((tom, alex), (alex, tom)):
+        friendships_table.delete_item(Key={"user_id": me, "friend_id": friend})
+
+    result = challenge_service.backfill_challenge_records()
+
+    assert result["friendship_records_updated"] == 0
+    assert result["skipped_no_longer_friends"] == 2
+    assert friendships_table.get_item(Key={"user_id": tom, "friend_id": alex}).get("Item") is None

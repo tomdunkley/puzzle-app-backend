@@ -593,6 +593,7 @@ def backfill_challenge_records() -> dict:
         friendship_updates[(user_id, friend_id)][game] = counts
 
     updated = 0
+    skipped = 0
     for (user_id, friend_id), games in friendship_updates.items():
         set_parts = []
         values: dict = {}
@@ -612,9 +613,18 @@ def backfill_challenge_records() -> dict:
                 Key={"user_id": user_id, "friend_id": friend_id},
                 UpdateExpression="SET " + ", ".join(set_parts),
                 ExpressionAttributeValues=values,
+                # Only update existing friendships: an upsert would quietly re-friend a
+                # pair who have since unfriended (or one whose account is gone).
+                ConditionExpression="attribute_exists(user_id)",
             )
             updated += 1
+        except friendships_table.meta.client.exceptions.ConditionalCheckFailedException:
+            skipped += 1
         except Exception:
             logger.exception("backfill failed for (%s, %s)", user_id, friend_id)
 
-    return {"challenges_scanned": len(items), "friendship_records_updated": updated}
+    return {
+        "challenges_scanned": len(items),
+        "friendship_records_updated": updated,
+        "skipped_no_longer_friends": skipped,
+    }
