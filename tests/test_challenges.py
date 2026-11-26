@@ -221,3 +221,13 @@ def test_cannot_see_opponents_result_before_playing(players):
         challenge_service.get_challenge_result(c["challenge_id"], tom, alex)
     # Tom can still look at his own result while waiting.
     assert challenge_service.get_challenge_result(c["challenge_id"], tom, tom)["user_id"] == tom
+
+
+def test_summary_says_who_started_the_open_challenge(players):
+    tom, alex = players
+    challenge_service.create_challenge(tom, alex, "routes", "S1", {"grid_size": 5})
+    mine = {g["game"]: g for g in challenge_service.get_friend_challenge_summary(tom, alex)}["routes"]
+    theirs = {g["game"]: g for g in challenge_service.get_friend_challenge_summary(alex, tom)}["routes"]
+    # Tom backed out before playing: it's still his turn, but he wasn't "challenged".
+    assert (mine["status"], mine["created_by_me"]) == ("open", True)
+    assert (theirs["status"], theirs["created_by_me"]) == ("open", False)

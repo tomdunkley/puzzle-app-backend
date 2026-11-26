@@ -35,6 +35,7 @@ class ChallengeSummaryGame(BaseModel):
     last_challenge_id: str | None = None
     last_result: LastChallengeResult | None = None
     expires_at_epoch: int | None = None
+    created_by_me: bool = False  # the active challenge was started by the requesting user
 
 
 class FriendChallengeSummaryResponse(BaseModel):

@@ -405,6 +405,9 @@ def get_friend_challenge_summary(user_id: str, friend_id: str) -> list[dict]:
             "last_challenge_id": last_completed["challenge_id"] if last_completed else None,
             "last_result": last_result,
             "expires_at_epoch": active.get("expires_at_epoch") if active else None,
+            # Lets the client say "you started this" rather than "X has challenged you"
+            # when the challenger backed out before playing their own turn.
+            "created_by_me": bool(active and active["challenger_id"] == user_id),
         })
 
     return result
