@@ -114,7 +114,7 @@ def test_guest_account_is_deleted_after_claim(client):
     )
 
     stale = client.get("/v1/users/me", headers=guest_headers)
-    assert stale.status_code == 404
+    assert stale.status_code == 401
 
 
 def test_guest_score_is_dropped_if_account_already_played_today_elsewhere(client, auth_headers):
@@ -138,7 +138,7 @@ def test_guest_score_is_dropped_if_account_already_played_today_elsewhere(client
     assert detail.json()["score"] == real_played["score"]
 
     # The guest is still cleaned up even though nothing was transferred.
-    assert client.get("/v1/users/me", headers=guest_headers).status_code == 404
+    assert client.get("/v1/users/me", headers=guest_headers).status_code == 401
 
 
 def test_claim_is_a_no_op_with_no_guest_token(client):

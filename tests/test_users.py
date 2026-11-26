@@ -128,3 +128,15 @@ def test_endpoints_without_a_result_still_send_a_body(client, auth_headers):
     tom = auth_headers("Tom")
     saved = client.post("/v1/users/me/fcm-token", json={"token": "abc"}, headers=tom)
     assert saved.status_code == 200 and saved.json() == {"status": "ok"}
+
+
+def test_a_deleted_account_can_no_longer_refresh_or_load_its_profile(client):
+    # The app signs out when both of these 401 -- with a 404 it was left on a
+    # "user not found" screen with no way to sign out.
+    login = client.post("/v1/auth/dev-login", json={"display_name": "Tom"}).json()
+    headers = {"Authorization": f"Bearer {login['access_token']}"}
+    assert client.delete("/v1/users/me", headers=headers).status_code == 200
+
+    assert client.get("/v1/users/me", headers=headers).status_code == 401
+    refreshed = client.post("/v1/auth/refresh", json={"refresh_token": login["refresh_token"]})
+    assert refreshed.status_code == 401

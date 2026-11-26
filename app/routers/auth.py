@@ -122,6 +122,10 @@ def refresh(body: RefreshRequest):
         user_id = decode_token(body.refresh_token, expected_type="refresh")
     except InvalidTokenError as exc:
         raise HTTPException(status_code=401, detail=f"invalid refresh token: {exc}") from exc
+    # A refresh token outlives its account (deleted, or an expired guest). Refusing it
+    # is what lets the app notice and sign out, rather than carrying on as a ghost.
+    if get_user(user_id) is None:
+        raise HTTPException(status_code=401, detail="this account no longer exists")
     return TokenPair(access_token=create_access_token(user_id), refresh_token=body.refresh_token)
 
 

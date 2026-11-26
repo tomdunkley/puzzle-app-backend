@@ -53,7 +53,9 @@ def _to_profile(user: dict) -> UserProfile:
 def get_my_profile(user_id: str = Depends(get_current_user_id)):
     user = get_user(user_id)
     if user is None:
-        raise HTTPException(status_code=404, detail="user not found")
+        # 401, not 404: the app's token refresh then fails too (see /auth/refresh) and it
+        # signs out, instead of stranding a deleted account on a "user not found" screen.
+        raise HTTPException(status_code=401, detail="this account no longer exists")
     return _to_profile(user)
 
 
