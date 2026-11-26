@@ -69,6 +69,10 @@ def main():
     print('Copying static files...')
     shutil.copytree(static_src, out / 'static', dirs_exist_ok=True)
 
+    # Plain files served from the site root as-is, e.g. the app's privacy policy
+    # (linked from the Play Store listing, so its address must not change).
+    shutil.copytree(root / 'web_app' / 'root_files', out, dirs_exist_ok=True)
+
     if not ok:
         sys.exit(1)
 
