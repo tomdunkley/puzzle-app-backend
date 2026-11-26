@@ -232,11 +232,21 @@ def create_user_with_identity(
 
 def generate_display_name(max_attempts: int = 20) -> str:
     from app.data.wordlist import ADJECTIVES, NOUNS
+
+    def candidate(lo: int, hi: int) -> str:
+        # Two clean words can still spell something across the join ("StarlitWaterfall"
+        # contains "twat"), and create_user_with_identity rejects that -- which failed the
+        # whole sign-up. Keep drawing until the name passes the same check.
+        while True:
+            name = f"{random.choice(ADJECTIVES)}{random.choice(NOUNS)}{random.randint(lo, hi)}"
+            if not _contains_profanity(name):
+                return name
+
     for _ in range(max_attempts):
-        name = f"{random.choice(ADJECTIVES)}{random.choice(NOUNS)}{random.randint(10, 99)}"
+        name = candidate(10, 99)
         if find_user_by_display_name_lower(name.lower()) is None:
             return name
-    return f"{random.choice(ADJECTIVES)}{random.choice(NOUNS)}{random.randint(1000, 9999)}"
+    return candidate(1000, 9999)
 
 
 def get_or_create_user_for_identity(

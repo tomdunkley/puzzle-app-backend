@@ -140,3 +140,16 @@ def test_a_deleted_account_can_no_longer_refresh_or_load_its_profile(client):
     assert client.get("/v1/users/me", headers=headers).status_code == 401
     refreshed = client.post("/v1/auth/refresh", json={"refresh_token": login["refresh_token"]})
     assert refreshed.status_code == 401
+
+
+def test_generated_names_never_trip_the_profanity_filter(monkeypatch):
+    # "Starlit" + "Waterfall" spells "twat" across the join; sign-up used to fail with it.
+    import random
+
+    from app.services import user_service
+
+    picks = iter(["Starlit", "Waterfall", "Calm", "River"])
+    monkeypatch.setattr(random, "choice", lambda seq: next(picks))
+    monkeypatch.setattr(random, "randint", lambda lo, hi: 42)
+    monkeypatch.setattr(user_service, "find_user_by_display_name_lower", lambda name: None)
+    assert user_service.generate_display_name() == "CalmRiver42"
