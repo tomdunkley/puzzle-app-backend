@@ -297,13 +297,16 @@
     const resultSteps = playerSolved ? steps : bestSteps;
 
     try {
-      await API.post('v1/scores', {
+      const submitted = await API.post('v1/scores', {
         puzzle_id: puzzle.puzzle_id,
         duration_seconds: durationUsed,
         steps: resultSteps,
         result_value: resultValue,
         all_computed_values: allComputedValues,
       });
+      // The puzzle no longer carries the solution until you've played; the
+      // submission's response does.
+      if (submitted && submitted.solution) puzzle.solution = submitted.solution;
     } catch (_) { /* non-fatal */ }
 
     showResults(playerSolved, resultValue, puzzle.puzzle_id);
