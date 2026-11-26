@@ -159,3 +159,25 @@ def test_claim_silently_ignores_a_garbage_guest_token(client):
         },
     )
     assert register.status_code == 201
+
+
+def test_registering_carries_over_the_guests_trophies(client):
+    from app.auth.jwt import decode_token
+    from app.db import achievements_table
+
+    guest_headers, guest_token = _guest_headers(client)
+    _play_today(client, guest_headers)
+    guest_user_id = decode_token(guest_token, expected_type="access")
+    guest_trophies = client.get("/v1/users/me/achievements", headers=guest_headers).json()
+    assert "play_words" in str(guest_trophies)
+
+    register = client.post(
+        "/v1/auth/register",
+        json={"email": "tom@example.com", "password": "correct-horse", "guest_access_token": guest_token},
+    )
+    new_headers = {"Authorization": f"Bearer {register.json()['access_token']}"}
+    from app.services.achievement_service import get_unlocked
+
+    new_user_id = client.get("/v1/users/me", headers=new_headers).json()["user_id"]
+    assert "play_words" in get_unlocked(new_user_id)
+    assert achievements_table.get_item(Key={"user_id": guest_user_id}).get("Item") is None

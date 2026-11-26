@@ -1,5 +1,6 @@
 from app.auth.jwt import InvalidTokenError, decode_token
-from app.db import scores_table
+from app.db import achievements_table, scores_table
+from app.services.achievement_service import _award, get_unlocked
 from app.services.puzzle_service import get_or_create_today_puzzle, list_games
 from app.services.score_service import _refresh_stats_safely
 from app.services.user_service import delete_guest_user, get_user, update_streak_for_play
@@ -40,5 +41,13 @@ def claim_guest_score_for_today(new_user_id: str, guest_access_token: str | None
             update_streak_for_play(new_user_id, puzzle["game"], puzzle["date"])
             _refresh_stats_safely(new_user_id, puzzle["game"])
         scores_table.delete_item(Key=guest_key)
+
+    # Trophies the guest earned (e.g. "Words" for the game they just played) move
+    # across too -- otherwise the score arrives but its trophies are lost with the
+    # guest account.
+    guest_trophies = get_unlocked(guest_user_id)
+    if guest_trophies:
+        _award(new_user_id, sorted(guest_trophies))
+    achievements_table.delete_item(Key={"user_id": guest_user_id})
 
     delete_guest_user(guest_user_id)
