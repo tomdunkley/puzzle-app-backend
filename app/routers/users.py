@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Body, Depends, HTTPException, Response
+from fastapi import APIRouter, Body, Depends, HTTPException
 
 from app.auth.dependency import get_current_user_id
 from app.data.achievements import ACHIEVEMENTS
@@ -96,19 +96,22 @@ def update_my_profile(body: UpdateProfileRequest, user_id: str = Depends(get_cur
     return _to_profile(user)
 
 
-@router.post("/users/me/fcm-token", status_code=204)
+# Neither of these is a bare 204: Retrofit reports a 204 as a null body, which throws
+# in the Android client's Unit-returning suspend calls (see unfriend in friends.py).
+# For account deletion that left the user signed in to an account that was gone.
+@router.post("/users/me/fcm-token")
 def register_fcm_token(
     token: str = Body(..., embed=True),
     user_id: str = Depends(get_current_user_id),
 ):
     save_fcm_token(user_id, token)
-    return Response(status_code=204)
+    return {"status": "ok"}
 
 
-@router.delete("/users/me", status_code=204)
+@router.delete("/users/me")
 def delete_my_account(user_id: str = Depends(get_current_user_id)):
     delete_account(user_id)
-    return Response(status_code=204)
+    return {"status": "ok"}
 
 
 def _today_score(user_id: str, game: str) -> TodayGameScore | None:

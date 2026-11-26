@@ -96,7 +96,9 @@ def test_delete_account_removes_scores_and_challenges(client, auth_headers, seed
     sent = challenge_service.create_challenge(tom_id, alex_id, "numbers", "seed-1", {"numbers": [1], "target": 1})
     received = challenge_service.create_challenge(alex_id, tom_id, "boggle", "seed-2", {"board": ["A"] * 25})
 
-    assert client.delete("/v1/users/me", headers=tom).status_code == 204
+    deleted = client.delete("/v1/users/me", headers=tom)
+    assert deleted.status_code == 200
+    assert deleted.json() == {"status": "ok"}  # the Android client throws on an empty 204
 
     assert scores_table.get_item(Key={"puzzle_id": puzzle_id, "user_id": tom_id}).get("Item") is None
     assert scores_table.get_item(Key={"puzzle_id": puzzle_id, "user_id": alex_id}).get("Item") is not None
@@ -118,3 +120,11 @@ def test_profile_today_score_uses_the_puzzle_day_not_the_utc_date(client, auth_h
 
     profile = client.get(f"/v1/users/{_user_id(client, tom)}/profile", headers=tom).json()
     assert profile["today_boggle"]["puzzle_id"] == "boggle_2026-03-14"
+
+
+def test_endpoints_without_a_result_still_send_a_body(client, auth_headers):
+    # Retrofit turns an empty 204 into a null body, which the app's Unit-returning
+    # calls throw on -- so these answer 200 with a small JSON body instead.
+    tom = auth_headers("Tom")
+    saved = client.post("/v1/users/me/fcm-token", json={"token": "abc"}, headers=tom)
+    assert saved.status_code == 200 and saved.json() == {"status": "ok"}
